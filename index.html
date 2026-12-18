@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HarvestMesh — AI Spoilage Telemetry & Micro-Lot Pooling</title>
+  <meta name="description" content="Voice-first AI agri-supply coordination platform linking smallholder farmers, shared cold-chain micro-fleets, and B2B buyers." />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation & Brand Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22v-7" />
+            <path d="M7 12c-3 0-5-2.5-5-5.5C2 4 4 2 7 2c3 0 5 2 5 4.5C12 4 14 2 17 2c3 0 5 2 5 4.5C22 9.5 20 12 17 12" />
+            <circle cx="7" cy="17" r="2" />
+            <circle cx="17" cy="17" r="2" />
+            <path d="M9 17h6" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">HarvestMesh <span class="badge-live">R2 PROTOTYPE</span></div>
+          <div class="brand-sub">AI Spoilage Telemetry &amp; Micro-Lot Rural Supply Mesh</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="weather-pill" id="liveWeatherBadge" title="Live Open-Meteo Telemetry">
+          <span class="pulse-dot"></span>
+          <span id="weatherStatusText">Fetching live weather...</span>
+        </div>
+        <button class="btn btn-outline-light btn-sm" id="btnResetDemo" title="Restore initial cluster dataset">Reset Demo Data</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Live Triple-Bottom-Line KPI Strip -->
+  <section class="kpi-strip">
+    <div class="container kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Pooled Volume</div>
+        <div class="kpi-value" id="kpiVolume">0 kg</div>
+        <div class="kpi-sub" id="kpiFarmsCount">0 smallholder lots active</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Projected Spoilage Saved</div>
+        <div class="kpi-value text-emerald" id="kpiSavedKg">0 kg</div>
+        <div class="kpi-sub">Via early risk alert &amp; cold-hub routing</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avg. Farmer Income Uplift</div>
+        <div class="kpi-value text-amber" id="kpiUplift">+0%</div>
+        <div class="kpi-sub">Shared freight + direct B2B matching</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Avoided Waste &amp; Freight CO₂e</div>
+        <div class="kpi-value text-blue" id="kpiCarbon">0 kg</div>
+        <div class="kpi-sub">Consolidated pickup corridors</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="container main-layout">
+    <!-- Left Column: Voice Intake + Spoilage Simulator -->
+    <aside class="left-col">
+      <!-- 1. Vernacular Voice & Farm Intake Card -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <span class="kicker">01 / FARMER VOICE PWA</span>
+            <h2>Voice-First Harvest Intake</h2>
+          </div>
+          <select id="voiceLang" class="select-sm" aria-label="Voice Language">
+            <option value="en-IN">English (IN)</option>
+            <option value="hi-IN">हिन्दी (Hindi)</option>
+            <option value="mr-IN">मराठी (Marathi)</option>
+          </select>
+        </div>
+
+        <div class="voice-box">
+          <button class="btn-mic" id="btnMic" type="button">
+            <span class="mic-icon" aria-hidden="true">🎙️</span>
+            <span id="micBtnText">Speak Harvest Note</span>
+          </button>
+          <p class="hint-text" id="voiceStatus">Tap mic or test a sample vernacular transcript below:</p>
+
+          <div class="sample-chips">
+            <button type="button" class="chip" data-sample="140 kg tomatoes ready in Baramati tomorrow morning">🍅 "140 kg tomatoes in Baramati"</button>
+            <button type="button" class="chip" data-sample="90 kg palak in Saswad urgent today">🥬 "90 kg palak in Saswad"</button>
+            <button type="button" class="chip" data-sample="210 kilo pyaz Indapur ready">🧅 "210 kilo pyaz Indapur"</button>
+          </div>
+
+          <textarea id="voiceTranscript" rows="2" placeholder="Transcript appears here (or type e.g. '120 kg okra in Daund')..."></textarea>
+          <button type="button" class="btn btn-secondary btn-full" id="btnParseVoice">Parse Voice Intent &rarr; Fill Lot Form</button>
+        </div>
+
+        <form id="lotForm" class="lot-form">
+          <div class="form-row">
+            <label>
+              Farmer Name
+              <input type="text" id="inpFarmer" value="Ramesh Patil" required />
+            </label>
+            <label>
+              Crop
+              <select id="inpCrop">
+                <option value="Tomato">Tomato (High Perishability)</option>
+                <option value="Spinach">Spinach / Palak (Ultra-Perishable)</option>
+                <option value="Okra">Okra / Bhindi</option>
+                <option value="Banana">Banana</option>
+                <option value="Mango">Mango</option>
+                <option value="Onion">Onion (Moderate Shelf-Life)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="form-row">
+            <label>
+              Quantity (kg)
+              <input type="number" id="inpQty" min="10" max="5000" value="140" required />
+            </label>
+            <label>
+              Village / Cluster
+              <select id="inpVillage">
+                <option value="Baramati">Baramati (18.15°N, 74.58°E)</option>
+                <option value="Indapur">Indapur (18.11°N, 75.02°E)</option>
+                <option value="Saswad">Saswad (18.34°N, 74.03°E)</option>
+                <option value="Daund">Daund (18.46°N, 74.58°E)</option>
+                <option value="Jejuri">Jejuri (18.27°N, 74.16°E)</option>
+                <option value="Phaltan">Phaltan (17.99°N, 74.43°E)</option>
+              </select>
+            </label>
+          </div>
+
+          <p class="map-tip">Tip: Click anywhere on the map to drop a custom farm coordinate!</p>
+          <input type="hidden" id="inpLat" />
+          <input type="hidden" id="inpLng" />
+
+          <button type="submit" class="btn btn-primary btn-full">+ Add Harvest Lot to Live Mesh</button>
+        </form>
+      </section>
+
+      <!-- 2. Live AI Spoilage Risk Telemetry -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <span class="kicker">02 / SPOILAGE RISK AI</span>
+            <h2>Pre-Harvest Decay Telemetry</h2>
+          </div>
+          <span class="risk-badge" id="spoilageBadge">-- / 100</span>
+        </div>
+
+        <div class="telemetry-stats">
+          <div class="stat-pill">
+            <span>Ambient Temp</span>
+            <strong id="statTemp">-- °C</strong>
+          </div>
+          <div class="stat-pill">
+            <span>Rel. Humidity</span>
+            <strong id="statHumidity">-- %</strong>
+          </div>
+          <div class="stat-pill">
+            <span>Safe Uncooled</span>
+            <strong id="statSafeHours">-- hrs</strong>
+          </div>
+        </div>
+
+        <div class="recommendation-box" id="spoilageRecommendation">
+          Select a crop and village to compute real-time Open-Meteo spoilage guidance.
+        </div>
+
+        <div class="chart-wrap">
+          <canvas id="spoilageChart"></canvas>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Column: Geo-Pooling Map + Clusters + Digital Credit Ledger -->
+    <section class="right-col">
+      <!-- 3. Interactive Geo-Pooling & OSRM Route Map -->
+      <section class="card map-card">
+        <div class="card-header">
+          <div>
+            <span class="kicker">03 / VIRTUAL CO-OP &amp; VRP ROUTING</span>
+            <h2>Micro-Lot Geo-Pooling &amp; Shared Cold-Chain Map</h2>
+          </div>
+          <div class="map-controls">
+            <label class="eps-label">
+              Pool Radius:
+              <select id="poolRadius" class="select-sm">
+                <option value="20">20 km</option>
+                <option value="35" selected>35 km</option>
+                <option value="55">55 km</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-primary" id="btnOptimize">Run DBSCAN Pool &amp; Route</button>
+          </div>
+        </div>
+
+        <div id="map" class="map-container"></div>
+
+        <div class="map-legend">
+          <span><i class="dot dot-high"></i> High Risk Farm</span>
+          <span><i class="dot dot-med"></i> Medium Risk Farm</span>
+          <span><i class="dot dot-low"></i> Low Risk Farm</span>
+          <span><i class="dot dot-hub"></i> Solar Cold-Hub</span>
+          <span><i class="dot dot-buyer"></i> B2B Wholesale Buyer</span>
+          <span class="route-summary" id="routeSummary">Click "Run DBSCAN Pool &amp; Route" to optimize pickup corridors.</span>
+        </div>
+      </section>
+
+      <!-- Tabs: Pooled Lots / Active Farms / Digital Credit Ledger -->
+      <section class="card">
+        <div class="tabs-bar">
+          <button type="button" class="tab-btn active" data-tab="tabPools">Pooled Dispatch Lots (<span id="countPools">0</span>)</button>
+          <button type="button" class="tab-btn" data-tab="tabFarms">Individual Farm Lots (<span id="countFarms">0</span>)</button>
+          <button type="button" class="tab-btn" data-tab="tabLedger">Digital Credit Ledger (<span id="countLedger">0</span>)</button>
+        </div>
+
+        <!-- Tab 1: Pooled Dispatch Lots -->
+        <div class="tab-panel active" id="tabPools">
+          <div id="poolsList" class="cards-list"></div>
+        </div>
+
+        <!-- Tab 2: Individual Farm Lots -->
+        <div class="tab-panel" id="tabFarms">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Farmer</th>
+                  <th>Village</th>
+                  <th>Crop &amp; Qty</th>
+                  <th>Risk Score</th>
+                  <th>Cluster</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="farmsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab 3: Verifiable Digital Credit Ledger -->
+        <div class="tab-panel" id="tabLedger">
+          <p class="ledger-intro">
+            Every dispatched pooled lot issues a SHA-256 verifiable receipt recording each smallholder's net earnings and shared freight deduction—creating formal rural micro-credit history.
+          </p>
+          <div id="ledgerList" class="cards-list"></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span><strong>HarvestMesh</strong> — Adaptics Open Innovation Hackathon (Round 2 Working Prototype)</span>
+      <span>Live APIs: Open-Meteo Weather • OpenStreetMap / OSRM Routing • Web Speech &amp; Web Crypto</span>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
