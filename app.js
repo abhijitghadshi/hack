@@ -50,8 +50,32 @@ let state = {
   pools: [],
   ledger: [],
   nextFarmId: 100,
+  apiAvailable: false,
   weather: { tempC: 31.4, humidity: 58, maxTemp24h: 34.0, source: "fallback" },
 };
+
+async function detectBackend() {
+  const badge = document.getElementById("backendStatusText");
+  try {
+    const res = await fetch("/api/health");
+    if (!res.ok) throw new Error("No backend");
+    const data = await res.json();
+    state.apiAvailable = true;
+    badge.innerHTML = `API: ${data.mode} • <a href="/docs" target="_blank" style="color:#34d399;text-decoration:underline;">Docs</a>`;
+    const [farmsRes, ledgerRes] = await Promise.all([fetch("/api/farms"), fetch("/api/ledger")]);
+    if (farmsRes.ok) {
+      const fJson = await farmsRes.json();
+      state.farms = fJson.farms || [];
+    }
+    if (ledgerRes.ok) {
+      const lJson = await ledgerRes.json();
+      state.ledger = lJson.ledger || [];
+    }
+  } catch {
+    state.apiAvailable = false;
+    badge.textContent = "Mode: Client-Side Edge";
+  }
+}
 
 let map, layersGroup, spoilageChart;
 
@@ -395,6 +419,29 @@ async function fetchOSRMRoute(waypoints) {
 
 async function optimizePoolsAndRoutes() {
   const epsKm = Number(document.getElementById("poolRadius").value);
+
+  if (state.apiAvailable) {
+    try {
+      const res = await fetch("/api/optimize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          epsKm,
+          tempC: state.weather.tempC,
+          humidityPct: state.weather.humidity,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        state.pools = data.pools || [];
+        renderAll();
+        return;
+      }
+    } catch {
+      // Fall through to client-side compute
+    }
+  }
+
   const clusters = runDBSCAN(state.farms, epsKm, 2);
   const poolColors = ["#1b7f5c", "#2563eb", "#d97706", "#7c3aed"];
 
@@ -482,6 +529,34 @@ async function sha256Hex(str) {
 async function dispatchPool(poolId) {
   const pool = state.pools.find((p) => p.id === poolId);
   if (!pool || pool.dispatched) return;
+
+  if (state.apiAvailable) {
+    try {
+      const res = await fetch("/api/dispatch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lotId: pool.id,
+          destinationName: pool.destination.name,
+          totalKg: pool.totalKg,
+          sharedFreightCost: pool.sharedFreightCost,
+          netFarmerPayout: pool.netFarmerPayout,
+          co2SavedKg: pool.co2SavedKg,
+          members: pool.members,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        pool.dispatched = true;
+        state.ledger.unshift(data.receipt);
+        renderAll();
+        activateTab("tabLedger");
+        return;
+      }
+    } catch {
+      // Fall through to local SHA-256 receipt
+    }
+  }
 
   pool.dispatched = true;
   const timestamp = new Date().toISOString();
@@ -719,7 +794,12 @@ function renderLedgerTab() {
     .join("");
 }
 
-window.removeFarm = function (id) {
+window.removeFarm = async function (id) {
+  if (state.apiAvailable) {
+    try {
+      await fetch(`/api/farms/${id}`, { method: "DELETE" });
+    } catch {}
+  }
   state.farms = state.farms.filter((f) => f.id !== id);
   optimizePoolsAndRoutes();
 };
@@ -763,7 +843,7 @@ function initEvents() {
     fetchLiveWeather(c.lat, c.lng, e.target.value);
   });
 
-  document.getElementById("lotForm").addEventListener("submit", (e) => {
+  document.getElementById("lotForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const farmer = document.getElementById("inpFarmer").value.trim() || "Farmer";
     const crop = document.getElementById("inpCrop").value;
@@ -774,16 +854,26 @@ function initEvents() {
     const customLng = parseFloat(document.getElementById("inpLng").value);
     const base = VILLAGES[village];
     const jitter = () => (Math.random() - 0.5) * 0.03;
+    const lat = Number.isFinite(customLat) ? customLat : base.lat + jitter();
+    const lng = Number.isFinite(customLng) ? customLng : base.lng + jitter();
 
-    state.farms.push({
-      id: state.nextFarmId++,
-      farmer,
-      village,
-      crop,
-      qtyKg,
-      lat: Number.isFinite(customLat) ? customLat : base.lat + jitter(),
-      lng: Number.isFinite(customLng) ? customLng : base.lng + jitter(),
-    });
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/farms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ farmer, village, crop, qtyKg, lat, lng }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          state.farms.push(data.farm);
+        }
+      } catch {
+        state.farms.push({ id: state.nextFarmId++, farmer, village, crop, qtyKg, lat, lng });
+      }
+    } else {
+      state.farms.push({ id: state.nextFarmId++, farmer, village, crop, qtyKg, lat, lng });
+    }
 
     document.getElementById("inpLat").value = "";
     document.getElementById("inpLng").value = "";
@@ -793,7 +883,19 @@ function initEvents() {
   document.getElementById("btnOptimize").addEventListener("click", optimizePoolsAndRoutes);
   document.getElementById("poolRadius").addEventListener("change", optimizePoolsAndRoutes);
 
-  document.getElementById("btnResetDemo").addEventListener("click", () => {
+  document.getElementById("btnResetDemo").addEventListener("click", async () => {
+    if (state.apiAvailable) {
+      try {
+        const res = await fetch("/api/reset", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          state.farms = data.farms || [];
+          state.ledger = data.ledger || [];
+          optimizePoolsAndRoutes();
+          return;
+        }
+      } catch {}
+    }
     state.farms = INITIAL_FARMS.map((f) => ({ ...f }));
     state.ledger = [];
     optimizePoolsAndRoutes();
@@ -805,6 +907,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initMap();
   initVoiceControls();
   initEvents();
+  await detectBackend();
   await fetchLiveWeather(VILLAGES.Baramati.lat, VILLAGES.Baramati.lng, "Baramati");
   await optimizePoolsAndRoutes();
 });

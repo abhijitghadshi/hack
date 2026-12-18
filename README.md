@@ -1,55 +1,44 @@
-# HarvestMesh
+# HarvestMesh — Full-Stack Rural Agri-Supply Prototype
 
 > **AI-Driven Spoilage Telemetry & Micro-Lot Pooling for Resilient Rural Agricultural Supply Chains**  
 > Built for **Adaptics — Open Innovation Hackathon (Round 2 Prototype)**
 
 ## Problem
-Smallholder farmers lose **20–30% of perishable yield** post-harvest and **30–40% of potential margin** due to:
-1. **Blind harvest timing** with zero hyperlocal shelf-life or weather decay visibility.
-2. **Fragmented 50–150 kg micro-lots** that cannot afford cold-chain transport independently.
-3. **Avoidable carbon emissions & credit exclusion** from unpooled trips, food rot, and cash-only middleman trades.
+Smallholder farmers lose **20–30% of perishable produce** post-harvest and **30–40% of potential margin** due to fragmented 50–150 kg lots, zero pre-harvest shelf-life visibility, uncoordinated transport, and cash-only trades without credit history.
 
-## Working Prototype Features
-1. **Vernacular Voice-First Intake (`Farmer Voice PWA`)**
-   - Live browser speech recognition (`English`, `हिन्दी`, `मराठी`) + instant sample vernacular voice transcripts.
-   - Multilingual NLP intent parser automatically extracts `{crop, quantity_kg, village}` from natural speech.
-2. **Live AI Spoilage Telemetry (`Open-Meteo` + $Q_{10}$ Decay Model)**
-   - Pulls real-time ambient temperature & humidity from the Open-Meteo API for each rural cluster.
-   - Computes **Perishability Risk Score (0–100)**, safe uncooled hours, harvest-window guidance, and a live **Uncooled vs. Solar Cold-Hub** shelf-life curve (`Chart.js`).
-3. **DBSCAN Micro-Lot Geo-Pooling & OSRM Smart Routing (`Leaflet.js`)**
-   - Groups nearby smallholders into virtual co-op dispatch lots within a configurable radius (`20–55 km`).
-   - Orders farm pickups and fetches real rural road polylines via **OSRM (`router.project-osrm.org`)**, routing urgent high-risk lots to **Solar Cold-Hubs** and stable lots to **B2B Wholesale Buyers**.
-4. **Verifiable Digital Credit Ledger (`Web Crypto SHA-256`)**
-   - Calculates transparent pro-rata farmer payouts minus shared freight.
-   - Issues tamper-evident SHA-256 digital receipts (downloadable as JSON) to build formal micro-credit history.
+## Full-Stack Architecture
+- **Frontend (`index.html`, `styles.css`, `app.js`)**:
+  - Vernacular Voice-First Intake (`English`, `हिन्दी`, `मराठी` via Web Speech API + NLP intent parser)
+  - Live `Open-Meteo` Weather + Biological $Q_{10}$ Decay Telemetry & `Chart.js` Cold-Hub Curve
+  - Interactive `Leaflet.js` Cluster Map with live `OSRM` road polylines & click-to-drop farm pins
+  - Auto-connects to the FastAPI + SQLite REST API when hosted full-stack, with seamless client-side fallback for static hosts
+- **Backend (`backend/main.py`, `backend/db.py`)**:
+  - Python **FastAPI** + **SQLite** persistent database (`farms` & `ledger` tables)
+  - REST endpoints: `GET /api/health`, `GET/POST/DELETE /api/farms`, `POST /api/optimize` (DBSCAN + OSRM), `POST /api/dispatch` (`SHA-256` receipt generation), `GET /api/ledger`, `POST /api/parse-voice`, `POST /api/spoilage-risk`, `POST /api/reset`
+  - Auto-generated OpenAPI / Swagger docs at `/docs`
 
 ## Repository Structure
 ```text
-├── index.html               # Interactive HarvestMesh Web App (GitHub Pages ready)
-├── styles.css               # Responsive Agri-Tech UI styling
-├── app.js                   # Voice NLP, Open-Meteo, DBSCAN, OSRM routing, SHA-256 ledger
+├── index.html               # Interactive HarvestMesh Web UI
+├── styles.css               # Responsive Agri-Tech styling
+├── app.js                   # Frontend controller (FastAPI client + static fallback)
 ├── backend/
-│   ├── main.py              # Companion Python FastAPI REST service
-│   └── requirements.txt     # Backend dependencies
-└── render.yaml              # Render deployment blueprint for FastAPI API
+│   ├── main.py              # FastAPI server, DBSCAN + OSRM engine, static file host
+│   ├── db.py                # SQLite persistence & demo seeding
+│   └── requirements.txt     # Python backend dependencies
+├── requirements.txt         # Root requirements wrapper for Render/Railway
+├── render.yaml              # One-click Render full-stack deployment blueprint
+└── README.md
 ```
 
-## Quick Start
-
-### 1. Run Frontend Locally
-Open `index.html` directly or serve via Python:
+## Run Full-Stack Locally
 ```bash
-python -m http.server 8080
+pip install -r requirements.txt
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
-Then visit `http://localhost:8080`.
+- **App URL:** `http://127.0.0.1:8000`
+- **API Docs (Swagger):** `http://127.0.0.1:8000/docs`
 
-### 2. Run Optional FastAPI Backend
-```bash
-pip install -r backend/requirements.txt
-uvicorn backend.main:app --reload --port 8000
-```
-
-## Deploy Live URL (Zero-Cost via GitHub Pages)
-1. Push this repository to `https://github.com/abhijitghadshi/hack`.
-2. In GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch (`main` / `/ (root)`)**.
-3. Your live URL will be published at: **`https://abhijitghadshi.github.io/hack/`**.
+## Deploy Publicly
+- **Full-Stack (Render):** Connect `https://github.com/abhijitghadshi/hack` on [Render](https://dashboard.render.com) — `render.yaml` & `requirements.txt` are preconfigured.
+- **Static Frontend (Netlify Drop / Vercel):** Drag `C:\Users\Lenovo\Desktop\prototype` to `https://app.netlify.com/drop` or import the repo on Vercel.
